@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
-    <Version>161.0.8206.0</Version>
-    <PDFiumVersion>161.0.8206</PDFiumVersion>
+    <Version>162.0.8244.0</Version>
+    <PDFiumVersion>162.0.8244</PDFiumVersion>
   </PropertyGroup>
 </Project>
