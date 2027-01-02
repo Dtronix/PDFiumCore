@@ -48,5 +48,45 @@ jobs:
           artifacts/*.nupkg
           artifacts/*.snupkg
 
+    # The version file goes along, because the tests reference the package by its version.
+    - name: Export package for the Windows tests
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-tests
+        path: |
+          artifacts/*.nupkg
+          src/Directory.Build.props
+
     # NuGet publishing is handled by the check-update workflow.
     # Tag-triggered releases and pushes are disabled here to prevent accidental publishes.
+
+  # The bindings are generated on 64-bit Linux, but C types have other sizes on Windows and in 32-bit processes.
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Download the package
+      uses: actions/download-artifact@v4
+      with:
+        name: windows-tests
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 8.0.*
+
+    - name: Install the 32-bit .NET runtime
+      shell: pwsh
+      run: |
+        Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
+        ./dotnet-install.ps1 -Runtime dotnet -Channel 8.0 -Architecture x86 -InstallDir "${env:ProgramFiles(x86)}\dotnet" -NoPath
+
+    - name: Unit tests (x64)
+      run: dotnet test src/PDFiumCore.Tests -c Release -a x64
+
+    - name: Unit tests (x86)
+      run: dotnet test src/PDFiumCore.Tests -c Release -a x86

@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write  # GitHub OIDC token for NuGet trusted publishing
 
 jobs:
   check-and-update:
@@ -172,6 +173,15 @@ jobs:
         echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
         echo "Package version: $PKG_VERSION"
 
+    # Before anything is pushed, so that a version is not released on GitHub alone when nuget.org refuses the login.
+    # The nuget.org trusted-publishing policy names this file.
+    - name: NuGet login (OIDC -> temporary API key)
+      if: steps.compare.outputs.needs_update == 'true'
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
     - name: Commit, tag and push
       if: steps.compare.outputs.needs_update == 'true'
       run: |
@@ -199,4 +209,4 @@ jobs:
 
     - name: Push NuGet packages
       if: steps.compare.outputs.needs_update == 'true'
-      run: dotnet nuget push artifacts/*.nupkg --api-key ${{ secrets.ORG_NUGET_AUTH_TOKEN }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      run: dotnet nuget push artifacts/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
