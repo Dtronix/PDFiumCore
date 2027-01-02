@@ -159,13 +159,14 @@ jobs:
       run: |
         dotnet build src/PDFiumCore -c Release
 
-    - name: Run tests
-      if: steps.compare.outputs.needs_update == 'true'
-      run: dotnet test src/PDFiumCore.Tests -c Release
-
     - name: Pack
       if: steps.compare.outputs.needs_update == 'true'
       run: dotnet pack src/PDFiumCore -c Release -o ./artifacts
+
+    # After packing, because the tests use the package from ./artifacts.
+    - name: Run tests
+      if: steps.compare.outputs.needs_update == 'true'
+      run: dotnet test src/PDFiumCore.Tests -c Release
 
     - name: Read package version
       if: steps.compare.outputs.needs_update == 'true'
