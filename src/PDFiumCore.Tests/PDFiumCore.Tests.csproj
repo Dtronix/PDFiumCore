@@ -22,6 +22,7 @@
     <PackageReference Include="NUnit" Version="3.13.1" />
     <PackageReference Include="NUnit3TestAdapter" Version="3.17.0" />
     <PackageReference Include="coverlet.collector" Version="3.0.2" />
-    <PackageReference Include="PDFiumCore" Version="$(Version)" />
+    <!-- Exactly this version: NuGet would take another one from nuget.org when it is not in artifacts. -->
+    <PackageReference Include="PDFiumCore" Version="[$(Version)]" />
   </ItemGroup>
 </Project>
