@@ -106,7 +106,7 @@ namespace PDFiumCoreBindingsGenerator
                     Directory.Delete(Path.Combine(pdfiumProjectDir, "runtimes"), true);
 
                 // Add the additional build information in the header.
-                var fileContents = File.ReadAllText(generatedCsPath);
+                var fileContents = BindingsPostProcessor.Process(File.ReadAllText(generatedCsPath));
 
                 using (var fs = new FileStream(destinationCsPath, FileMode.Create, FileAccess.ReadWrite,
                     FileShare.None))

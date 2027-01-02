@@ -3,6 +3,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using CppSharp;
 using CppSharp.AST;
+using CppSharp.AST.Extensions;
 using CppSharp.Generators;
 
 namespace PDFiumCoreBindingsGenerator
@@ -22,13 +23,30 @@ namespace PDFiumCoreBindingsGenerator
 
         public void Preprocess(Driver driver, ASTContext ctx)
         {
+            // An array of strings, for which the generated code does not compile.
+            ctx.FindClass("FPDF_LIBRARY_CONFIG_").First()
+                .Fields.First(f => f.OriginalName == "m_pUserFontPaths").QualifiedType = VoidPointer();
+
+            // A point is a structure written by hand, so that arrays of it can be passed. CppSharp would pass
+            // a copy of it, which loses what native code writes into it and holds only one point.
+            ctx.FindClass("FS_POINTF_").First().ExplicitlyIgnore();
+            foreach (var parameter in ctx.TranslationUnits.SelectMany(u => u.Functions).SelectMany(f => f.Parameters))
+            {
+                if (parameter.Type.GetFinalPointee()?.Desugar() is TagType tag && tag.Declaration.OriginalName == "FS_POINTF_")
+                    parameter.QualifiedType = VoidPointer();
+            }
         }
 
         public void Postprocess(Driver driver, ASTContext ctx)
         {
-            // Fix for generating code which will not compile.
-            var fpdfLibraryConfig = ctx.FindClass("FPDF_LIBRARY_CONFIG_");
-            fpdfLibraryConfig.First().Properties.First(f => f.OriginalName == "m_pUserFontPaths").Ignore = true;
+            // The size of its fields depends on the operating system, so its properties are written by hand.
+            foreach (var property in ctx.FindClass("FPDF_COLORSCHEME_").First().Properties)
+                property.Ignore = true;
+        }
+
+        private static QualifiedType VoidPointer()
+        {
+            return new QualifiedType(new PointerType(new QualifiedType(new BuiltinType(PrimitiveType.Void))));
         }
 
 
@@ -47,9 +65,8 @@ namespace PDFiumCoreBindingsGenerator
             options.CommentKind = CommentKind.BCPLSlash;
             options.OutputDir = _directoryName;
 
-            driver.Options.ZeroAllocatedMemory = cls => {
-                return cls.QualifiedName == "FPDF_FORMFILLINFO";
-            };
+            // Native code reads every field, also those which the caller did not set.
+            driver.Options.ZeroAllocatedMemory = cls => true;
 
             var module = options.AddModule("PDFiumCore");
             module.SharedLibraryName = "pdfium";
