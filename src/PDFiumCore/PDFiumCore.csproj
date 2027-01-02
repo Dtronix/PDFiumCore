@@ -1,10 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.1;net5.0;net6.0;net8.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.0;netstandard2.1;net5.0;net6.0;net8.0</TargetFrameworks>
+    <LangVersion>9.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/Dtronix/PDFiumCore</PackageProjectUrl>
-    <Description>PDFiumCore is a wrapper for pinvoke bindings to allow for direct PDFium usage in all languages which support .NET Standard 2.1. Includes the runtime native binary files for Linux-x64, Osx-x64, Win-x86 &amp; Win-x64 targets.</Description>
+    <Description>PDFiumCore is a wrapper for pinvoke bindings to allow for direct PDFium usage in all languages which support .NET Standard 2.0. Includes the native binaries for Windows, Linux, macOS and Android.</Description>
     <PackageTags>pinvoke dotnet interop pdf pdfium</PackageTags>
     <RepositoryUrl>https://github.com/Dtronix/PDFiumCore</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -20,11 +21,12 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Android" Version="$(PDFiumVersion)" PrivateAssets="analyzers" />
     <PackageReference Include="bblanchon.PDFium.Linux" Version="$(PDFiumVersion)" PrivateAssets="analyzers" />
     <PackageReference Include="bblanchon.PDFium.macOS" Version="$(PDFiumVersion)" PrivateAssets="analyzers" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="$(PDFiumVersion)" PrivateAssets="analyzers" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="All" />
-    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.0" Condition="'$(TargetFramework)' == 'netstandard2.1'" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.0" Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'netstandard2.1'" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\CppSharp\src\Runtime\MarshalUtil.cs" Link="CppSharp\MarshalUtil.cs" />

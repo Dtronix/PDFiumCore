@@ -3,8 +3,10 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
+using System.Threading.Tasks;
 using CppSharp;
 using ICSharpCode.SharpZipLib.GZip;
 using ICSharpCode.SharpZipLib.Tar;
@@ -14,7 +16,7 @@ namespace PDFiumCoreBindingsGenerator
 {
     class Program
     {
-        private static WebClient _client;
+        private static readonly HttpClient Client = CreateClient();
 
         private class LibInfo
         {
@@ -49,7 +51,30 @@ namespace PDFiumCoreBindingsGenerator
             WriteError("Could not determine project root directory.");
             throw new Exception();
         }
-        static void Main(string[] args)
+
+        private static HttpClient CreateClient()
+        {
+            var client = new HttpClient();
+            // The GitHub API refuses requests without a user agent.
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("PDFiumCoreBindingsGenerator");
+            return client;
+        }
+
+        private static async Task<string> DownloadReleaseInfo(string url)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+            // Without a token GitHub allows few requests per address, and its build machines share theirs with others.
+            var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+            if (!string.IsNullOrWhiteSpace(token))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+
+            using var response = await Client.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync();
+        }
+
+        static async Task Main(string[] args)
         {
             var gitubReleaseId = args.Length > 0 ? args[0] : "latest";
             var buildBindings = args.Length > 1 ? bool.Parse(args[1]) : true;
@@ -65,16 +90,7 @@ namespace PDFiumCoreBindingsGenerator
 
 
             Console.WriteLine("Downloading PDFium release info...");
-            _client = new WebClient();
-
-            _client.DownloadProgressChanged += (sender, eventArgs) =>
-            {
-                Console.WriteLine($"{eventArgs.BytesReceived}/{eventArgs.TotalBytesToReceive}");
-                Console.CursorLeft = 0;
-            };
-
-            _client.Headers.Add("user-agent", "Mozilla/4.0 (compatible; MSIE 6.0;");
-            var json = _client.DownloadString(pdfiumReleaseGithubUrl);
+            var json = await DownloadReleaseInfo(pdfiumReleaseGithubUrl);
 
             Console.WriteLine("Downloaded. Reading PDFium release info...");
             var releaseInfo = JsonConvert.DeserializeObject<Release>(json);
@@ -94,7 +110,7 @@ namespace PDFiumCoreBindingsGenerator
             Directory.CreateDirectory(destinationLibraryPath);
 
             var win64Asset = releaseInfo.Assets.First(a => a.Name.ToLower().Contains(win64Info.PackageName));
-            win64Info.ExtractedLibBaseDirectory = DownloadAndExtract(win64Asset.BrowserDownloadUrl, destinationLibraryPath);
+            win64Info.ExtractedLibBaseDirectory = await DownloadAndExtract(win64Asset.BrowserDownloadUrl, destinationLibraryPath);
 
             if (buildBindings)
             {
@@ -106,7 +122,7 @@ namespace PDFiumCoreBindingsGenerator
                     Directory.Delete(Path.Combine(pdfiumProjectDir, "runtimes"), true);
 
                 // Add the additional build information in the header.
-                var fileContents = File.ReadAllText(generatedCsPath);
+                var fileContents = BindingsPostProcessor.Process(File.ReadAllText(generatedCsPath));
 
                 using (var fs = new FileStream(destinationCsPath, FileMode.Create, FileAccess.ReadWrite,
                     FileShare.None))
@@ -126,7 +142,7 @@ namespace PDFiumCoreBindingsGenerator
                 // PDFiumVersion is the upstream w.x.y version used for bblanchon NuGet dependencies.
                 // Version includes the revision segment and is used for the PDFiumCore package version.
                 var pdfiumVersion = $"{versionParts[0]}.{versionParts[1]}.{versionParts[2]}";
-                using (var stream = File.OpenWrite(Path.Combine(solutionDir, "Directory.Build.props")))
+                using (var stream = File.Create(Path.Combine(solutionDir, "Directory.Build.props")))
                 using (var writer = new StreamWriter(stream))
                 {
                     writer.WriteLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
@@ -143,7 +159,7 @@ namespace PDFiumCoreBindingsGenerator
                 }
             }
 
-            using (var stream = File.OpenWrite(Path.Combine(rootDir, "download_package.sh")))
+            using (var stream = File.Create(Path.Combine(rootDir, "download_package.sh")))
             using (var writer = new StreamWriter(stream))
             {
                 writer.WriteLine("dotnet build src/PDFiumCoreBindingsGenerator/PDFiumCoreBindingsGenerator.csproj -c Release");
@@ -185,7 +201,7 @@ namespace PDFiumCoreBindingsGenerator
             }
         }
 
-        private static string DownloadAndExtract(string downloadUrl, string baseDestination)
+        private static async Task<string> DownloadAndExtract(string downloadUrl, string baseDestination)
         {
             var uri = new Uri(downloadUrl);
             var filename = Path.GetFileName(uri.LocalPath);
@@ -200,7 +216,9 @@ namespace PDFiumCoreBindingsGenerator
 
             Console.WriteLine($"Downloading {filename}...");
 
-            _client.DownloadFile(downloadUrl, fullFilePath);
+            await using (var download = await Client.GetStreamAsync(downloadUrl))
+            await using (var file = File.Create(fullFilePath))
+                await download.CopyToAsync(file);
 
             Console.WriteLine("Download Complete. Unzipping...");
 

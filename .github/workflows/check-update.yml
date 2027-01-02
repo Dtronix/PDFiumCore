@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write  # GitHub OIDC token for NuGet trusted publishing
 
 jobs:
   check-and-update:
@@ -146,6 +147,8 @@ jobs:
 
     - name: Generate bindings
       if: steps.compare.outputs.needs_update == 'true'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         REVISION="${{ github.event.inputs.revision || '0' }}"
         dotnet src/PDFiumCoreBindingsGenerator/bin/Release/net8.0/PDFiumCoreBindingsGenerator.dll \
@@ -172,6 +175,15 @@ jobs:
         echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
         echo "Package version: $PKG_VERSION"
 
+    # Before anything is pushed, so that a version is not released on GitHub alone when nuget.org refuses the login.
+    # The nuget.org trusted-publishing policy names this file.
+    - name: NuGet login (OIDC -> temporary API key)
+      if: steps.compare.outputs.needs_update == 'true'
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
     - name: Commit, tag and push
       if: steps.compare.outputs.needs_update == 'true'
       run: |
@@ -187,16 +199,31 @@ jobs:
         git tag "$TAG"
         git push origin master "$TAG"
 
+    # After the push, because it compares the new tag with the one before. A problem here must not stop the release.
+    - name: Write release notes
+      if: steps.compare.outputs.needs_update == 'true'
+      id: notes
+      continue-on-error: true
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: v${{ steps.package.outputs.version }}
+      run: |
+        $file = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+        .github/scripts/release-notes.ps1 -To $env:TAG -Repository $env:GITHUB_REPOSITORY -Output $file
+        "file=$file" >> $env:GITHUB_OUTPUT
+
     - name: Create release
       if: steps.compare.outputs.needs_update == 'true'
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ steps.package.outputs.version }}
         name: "PDFiumCore v${{ steps.package.outputs.version }} Released"
+        body_path: ${{ steps.notes.outputs.file }}
         files: |
           artifacts/*.nupkg
           artifacts/*.snupkg
 
     - name: Push NuGet packages
       if: steps.compare.outputs.needs_update == 'true'
-      run: dotnet nuget push artifacts/*.nupkg --api-key ${{ secrets.ORG_NUGET_AUTH_TOKEN }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      run: dotnet nuget push artifacts/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
