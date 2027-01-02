@@ -147,6 +147,8 @@ jobs:
 
     - name: Generate bindings
       if: steps.compare.outputs.needs_update == 'true'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         REVISION="${{ github.event.inputs.revision || '0' }}"
         dotnet src/PDFiumCoreBindingsGenerator/bin/Release/net8.0/PDFiumCoreBindingsGenerator.dll \

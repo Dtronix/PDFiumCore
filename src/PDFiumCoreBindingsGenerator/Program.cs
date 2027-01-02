@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
 using CppSharp;
@@ -59,6 +60,20 @@ namespace PDFiumCoreBindingsGenerator
             return client;
         }
 
+        private static async Task<string> DownloadReleaseInfo(string url)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+            // Without a token GitHub allows few requests per address, and its build machines share theirs with others.
+            var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
+            if (!string.IsNullOrWhiteSpace(token))
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
+
+            using var response = await Client.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync();
+        }
+
         static async Task Main(string[] args)
         {
             var gitubReleaseId = args.Length > 0 ? args[0] : "latest";
@@ -75,7 +90,7 @@ namespace PDFiumCoreBindingsGenerator
 
 
             Console.WriteLine("Downloading PDFium release info...");
-            var json = await Client.GetStringAsync(pdfiumReleaseGithubUrl);
+            var json = await DownloadReleaseInfo(pdfiumReleaseGithubUrl);
 
             Console.WriteLine("Downloaded. Reading PDFium release info...");
             var releaseInfo = JsonConvert.DeserializeObject<Release>(json);
