@@ -197,12 +197,27 @@ jobs:
         git tag "$TAG"
         git push origin master "$TAG"
 
+    # After the push, because it compares the new tag with the one before. A problem here must not stop the release.
+    - name: Write release notes
+      if: steps.compare.outputs.needs_update == 'true'
+      id: notes
+      continue-on-error: true
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: v${{ steps.package.outputs.version }}
+      run: |
+        $file = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+        .github/scripts/release-notes.ps1 -To $env:TAG -Repository $env:GITHUB_REPOSITORY -Output $file
+        "file=$file" >> $env:GITHUB_OUTPUT
+
     - name: Create release
       if: steps.compare.outputs.needs_update == 'true'
       uses: softprops/action-gh-release@v2
       with:
         tag_name: v${{ steps.package.outputs.version }}
         name: "PDFiumCore v${{ steps.package.outputs.version }} Released"
+        body_path: ${{ steps.notes.outputs.file }}
         files: |
           artifacts/*.nupkg
           artifacts/*.snupkg
